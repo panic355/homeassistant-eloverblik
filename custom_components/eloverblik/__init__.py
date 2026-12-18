@@ -1,7 +1,6 @@
 """The Eloverblik integration."""
 import asyncio
 import logging
-import sys
 import json
 from datetime import timedelta, datetime
 import requests
@@ -10,8 +9,8 @@ from homeassistant.util import Throttle
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from pyeloverblik.models import TimeSeries
-from pyeloverblik.eloverblik import Eloverblik
 
+from .client import EloverblikClient
 from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
@@ -71,7 +70,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
     refresh_token = entry.data['refresh_token']
     metering_point = entry.data['metering_point']
     
-    hass.data[DOMAIN][entry.entry_id] = HassEloverblik(refresh_token, metering_point)
+    def start_reauth():
+        # The updates run in executor threads, so hop back to the event loop.
+        hass.loop.call_soon_threadsafe(entry.async_start_reauth, hass)
+
+    hass.data[DOMAIN][entry.entry_id] = HassEloverblik(
+        refresh_token, metering_point, on_auth_failed=start_reauth
+    )
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
@@ -94,14 +99,25 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry):
     return unload_ok
 
 class HassEloverblik:
-    def __init__(self, refresh_token, metering_point):
-        self._client = Eloverblik(refresh_token)
+    def __init__(self, refresh_token, metering_point, on_auth_failed=None):
+        self._client = EloverblikClient(refresh_token)
         self._metering_point = metering_point
+        self._on_auth_failed = on_auth_failed
 
         self._day_data = None
         self._year_data = None
         self._tariff_data = None
         self._meter_reading_data = None
+
+    def _handle_error(self, error: Exception):
+        """Log a failed call to Eloverblik, and ask for a new token if it was rejected."""
+        if isinstance(error, requests.exceptions.HTTPError) and error.response is not None \
+                and error.response.status_code == 401:
+            _LOGGER.warning("Unauthorized error while accessing eloverblik.dk. Wrong or expired refresh token?")
+            if self._on_auth_failed is not None:
+                self._on_auth_failed()
+        else:
+            _LOGGER.warning(f"Exception: {error}")
 
     def get_total_day(self):
         if self._day_data != None:
@@ -137,19 +153,9 @@ class HassEloverblik:
                 parsed = self._client._parse_result(json_response)
                 return _drop_incomplete_days(parsed, json_response)
             else:
-                _LOGGER.warn(f"Error from eloverblik while getting historic data: {raw_data.status} - {raw_data.body}")
-        except requests.exceptions.HTTPError as he:
-            message = None
-            if he.response.status_code == 401:
-                message = f"Unauthorized error while accessing eloverblik.dk. Wrong or expired refresh token?"
-            else:
-                e = sys.exc_info()[1]
-                message = f"Exception: {e}"
-
-            _LOGGER.warn(message)
-        except: 
-            e = sys.exc_info()[1]
-            _LOGGER.warn(f"Exception: {e}")
+                _LOGGER.warning(f"Error from eloverblik while getting historic data: {raw_data.status} - {raw_data.body}")
+        except Exception as error:  # pylint: disable=broad-except
+            self._handle_error(error)
 
     def get_data_date(self):
         if self._day_data != None:
@@ -217,25 +223,15 @@ class HassEloverblik:
             if day_data.status == 200:
                 self._day_data = day_data
             else:
-                _LOGGER.warn(f"Error from eloverblik when getting day data: {day_data.status} - {day_data.detailed_status}")
+                _LOGGER.warning(f"Error from eloverblik when getting day data: {day_data.status} - {day_data.detailed_status}")
 
             year_data = self._client.get_per_month(self._metering_point)
             if year_data.status == 200:
                 self._year_data = year_data
             else:
-                _LOGGER.warn(f"Error from eloverblik when getting year data: {year_data.status} - {year_data.detailed_status}")
-        except requests.exceptions.HTTPError as he:
-            message = None
-            if he.response.status_code == 401:
-                message = f"Unauthorized error while accessing eloverblik.dk. Wrong or expired refresh token?"
-            else:
-                e = sys.exc_info()[1]
-                message = f"Exception: {e}"
-
-            _LOGGER.warn(message)
-        except: 
-            e = sys.exc_info()[1]
-            _LOGGER.warn(f"Exception: {e}")
+                _LOGGER.warning(f"Error from eloverblik when getting year data: {year_data.status} - {year_data.detailed_status}")
+        except Exception as error:  # pylint: disable=broad-except
+            self._handle_error(error)
 
         _LOGGER.debug("Done fetching energy data from Eloverblik")
 
@@ -248,19 +244,9 @@ class HassEloverblik:
             if tariff_data.status == 200:
                 self._tariff_data = tariff_data
             else:
-                _LOGGER.warn(f"Error from eloverblik when getting tariff data: {tariff_data.status} - {tariff_data.detailed_status}")
-        except requests.exceptions.HTTPError as he:
-            message = None
-            if he.response.status_code == 401:
-                message = f"Unauthorized error while accessing eloverblik.dk. Wrong or expired refresh token?"
-            else:
-                e = sys.exc_info()[1]
-                message = f"Exception: {e}"
-
-            _LOGGER.warn(message)
-        except: 
-            e = sys.exc_info()[1]
-            _LOGGER.warn(f"Exception: {e}")
+                _LOGGER.warning(f"Error from eloverblik when getting tariff data: {tariff_data.status} - {tariff_data.detailed_status}")
+        except Exception as error:  # pylint: disable=broad-except
+            self._handle_error(error)
 
         _LOGGER.debug("Done fetching tariff data from Eloverblik")
 
@@ -274,17 +260,7 @@ class HassEloverblik:
                 self._meter_reading_data = meter_reading_data
             else:
                 _LOGGER.info(f"Error from eloverblik when getting meter reading data: {meter_reading_data.status} - {meter_reading_data.detailed_status}. This is not a bug. Just an indication that data is not available in Eloverblik.dk.")
-        except requests.exceptions.HTTPError as he:
-            message = None
-            if he.response.status_code == 401:
-                message = f"Unauthorized error while accessing eloverblik.dk. Wrong or expired refresh token?"
-            else:
-                e = sys.exc_info()[1]
-                message = f"Exception: {e}"
-
-            _LOGGER.warn(message)
-        except: 
-            e = sys.exc_info()[1]
-            _LOGGER.warn(f"Exception: {e}")
+        except Exception as error:  # pylint: disable=broad-except
+            self._handle_error(error)
 
         _LOGGER.debug("Done fetching meter reading data from Eloverblik")

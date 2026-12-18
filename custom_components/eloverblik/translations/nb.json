@@ -1,14 +1,38 @@
 {
-    "config": {
-        "step": {
-            "user": {
-                "data": {
-                    "refresh_token": "Oppdater Token",
-                    "metering_point": "Målepunkt"
-                },
-                "title": "Angi oppdateringstoken og målepunkt"
-            }
-        },
-        "title": "Eloverblik"
+  "config": {
+    "title": "Eloverblik",
+    "step": {
+      "user": {
+        "title": "Angi oppdateringstoken og målepunkt",
+        "data": {
+          "refresh_token": "Oppdater Token",
+          "metering_point": "Målepunkt"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Eloverblik-token er utløpt",
+        "description": "Eloverblik avviste oppdateringstokenet for målepunkt {metering_point}. Opprett et nytt token på eloverblik.dk og skriv det inn her. Historikken beholdes.",
+        "data": {
+          "refresh_token": "Oppdater Token"
+        }
+      },
+      "reconfigure": {
+        "title": "Bytt Eloverblik-token",
+        "description": "Skriv inn et nytt oppdateringstoken for målepunkt {metering_point}. Sensorer og historikk beholdes.",
+        "data": {
+          "refresh_token": "Oppdater Token"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Kunne ikke koble til, prøv igjen",
+      "invalid_auth": "Ugyldig oppdateringstoken",
+      "unknown": "Uventet feil"
+    },
+    "abort": {
+      "already_configured": "Målepunktet er allerede konfigurert",
+      "reauth_successful": "Tokenet ble oppdatert",
+      "reconfigure_successful": "Tokenet ble oppdatert"
     }
+  }
 }

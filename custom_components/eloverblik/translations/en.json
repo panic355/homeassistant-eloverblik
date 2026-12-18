@@ -1,14 +1,38 @@
 {
-    "config": {
-        "step": {
-            "user": {
-                "data": {
-                    "refresh_token": "Refresh Token",
-                    "metering_point": "Metering Point"
-                },
-                "title": "Enter refresh token and metering point"
-            }
-        },
-        "title": "Eloverblik"
+  "config": {
+    "title": "Eloverblik",
+    "step": {
+      "user": {
+        "title": "Enter refresh token and metering point",
+        "data": {
+          "refresh_token": "Refresh Token",
+          "metering_point": "Metering Point"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Eloverblik token expired",
+        "description": "Eloverblik rejected the refresh token for metering point {metering_point}. Create a new token on eloverblik.dk and enter it here. Your history is kept.",
+        "data": {
+          "refresh_token": "Refresh Token"
+        }
+      },
+      "reconfigure": {
+        "title": "Change Eloverblik token",
+        "description": "Enter a new refresh token for metering point {metering_point}. Your sensors and history are kept.",
+        "data": {
+          "refresh_token": "Refresh Token"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Failed to connect, please try again",
+      "invalid_auth": "Invalid refresh token",
+      "unknown": "Unexpected error"
+    },
+    "abort": {
+      "already_configured": "Metering point is already configured",
+      "reauth_successful": "The token was updated",
+      "reconfigure_successful": "The token was updated"
     }
+  }
 }
